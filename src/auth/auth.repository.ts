@@ -1,0 +1,60 @@
+import { Injectable } from '@nestjs/common';
+import { UserRole, UserStatus } from '@prisma/client';
+import { PrismaService } from '../database/prisma.service';
+import { AuthMapper } from './mapper/auth.mapper';
+import { AuthUserEntity } from './entities/auth-user.entity';
+
+@Injectable()
+export class AuthRepository {
+  constructor(private readonly prisma: PrismaService) {}
+
+  async findByEmail(email: string): Promise<AuthUserEntity | null> {
+    const user = await this.prisma.user.findFirst({
+      where: {
+        email,
+        deletedAt: null,
+      },
+    });
+
+    if (!user) {
+      return null;
+    }
+
+    return AuthMapper.toEntity(user);
+  }
+
+  async findById(id: string): Promise<AuthUserEntity | null> {
+    const user = await this.prisma.user.findFirst({
+      where: {
+        id,
+        deletedAt: null,
+      },
+    });
+
+    if (!user) {
+      return null;
+    }
+
+    return AuthMapper.toEntity(user);
+  }
+
+  async createUser(data: {
+    name: string;
+    email: string;
+    passwordHash: string;
+    role?: UserRole;
+    status?: UserStatus;
+  }): Promise<AuthUserEntity> {
+    const user = await this.prisma.user.create({
+      data: {
+        name: data.name,
+        email: data.email,
+        password: data.passwordHash,
+        role: data.role ?? UserRole.USER,
+        status: data.status ?? UserStatus.ACTIVE,
+      },
+    });
+
+    return AuthMapper.toEntity(user);
+  }
+}

@@ -1,0 +1,1 @@
+export const DEFAULT_CAKTO_TIMEOUT_MS = 8000;
