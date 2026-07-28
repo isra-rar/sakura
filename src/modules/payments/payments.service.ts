@@ -3,16 +3,14 @@ import {
   ConflictException,
   ForbiddenException,
   Injectable,
-  InternalServerErrorException,
   NotFoundException,
   UnauthorizedException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { PaymentStatus, Prisma, UserRole, UserStatus } from '@prisma/client';
+import { PaymentMethod, PaymentStatus, Prisma, UserRole, UserStatus } from '@prisma/client';
 import { randomUUID } from 'crypto';
 import { AuthenticatedRequestUser } from '../../common/interfaces/authenticated-request-user.interface';
 import { CaktoClient } from './cakto/cakto.client';
-import { CreatePaymentDto } from './dto/create-payment.dto';
 import {
   CreatePaymentResponseDto,
   PaymentDataDto,
@@ -23,6 +21,8 @@ import { PaymentsRepository } from './payments.repository';
 
 @Injectable()
 export class PaymentsService {
+  private static readonly DEFAULT_CAKTO_PRODUCT_ID = '93c0e421-6c35-495d-99e4-cc2b88af6faa';
+
   constructor(
     private readonly paymentsRepository: PaymentsRepository,
     private readonly caktoClient: CaktoClient,
@@ -31,7 +31,6 @@ export class PaymentsService {
 
   async createPayment(
     currentUser: AuthenticatedRequestUser,
-    dto: CreatePaymentDto,
   ): Promise<CreatePaymentResponseDto> {
     const user = await this.paymentsRepository.findActiveUserById(currentUser.userId);
     if (!user) {
@@ -42,14 +41,11 @@ export class PaymentsService {
       throw new ForbiddenException('Usuário não pode iniciar pagamento.');
     }
 
-    const productId = this.getRequiredConfig('CAKTO_PRODUCT_ID');
-    const offerId = this.getRequiredConfig('CAKTO_OFFER_ID');
     const externalReferenceId = randomUUID();
+    const configuredProductId = this.resolveConfiguredProductId();
 
-    const externalOrder = await this.caktoClient.createOrder({
-      productId,
-      offerId,
-      paymentMethod: dto.paymentMethod,
+    const checkoutSession = await this.caktoClient.createOrder({
+      productId: configuredProductId,
       externalReferenceId,
       customer: {
         name: user.name,
@@ -57,23 +53,32 @@ export class PaymentsService {
       },
     });
 
-    const amount = this.parseAmountToDecimal(externalOrder.amount);
+    const productId = checkoutSession.productId || configuredProductId;
+    const offerId = checkoutSession.offerId;
+
+    if (!productId || !offerId) {
+      throw new BadGatewayException('Não foi possível identificar produto/oferta no checkout da Cakto.');
+    }
+
+    const amount = this.parseAmountToDecimal(checkoutSession.amount);
 
     const payment = await this.paymentsRepository.createPayment({
       userId: user.id,
-      externalOrderId: externalOrder.id,
+      externalOrderId: checkoutSession.externalOrderId,
       externalReferenceId,
       productId,
       offerId,
       amount,
-      paymentMethod: dto.paymentMethod,
+      paymentMethod: PaymentMethod.PIX,
     });
 
     return {
       success: true,
       data: {
         payment: this.toPaymentDto(payment),
-        checkoutUrl: externalOrder.checkoutUrl ?? null,
+        checkoutUrl: checkoutSession.checkoutUrl ?? null,
+        paymentUrl: checkoutSession.paymentUrl ?? null,
+        status: checkoutSession.status ?? null,
       },
     };
   }
@@ -120,16 +125,6 @@ export class PaymentsService {
     };
   }
 
-  private getRequiredConfig(key: string): string {
-    const value = this.configService.get<string>(key);
-
-    if (!value) {
-      throw new InternalServerErrorException(`${key} não configurado.`);
-    }
-
-    return value;
-  }
-
   private parseAmountToDecimal(amount: string | number): Prisma.Decimal {
     if (typeof amount === 'number') {
       return new Prisma.Decimal(amount.toFixed(2));
@@ -143,10 +138,28 @@ export class PaymentsService {
     return new Prisma.Decimal(parsed.toFixed(2));
   }
 
+  private isUuid(value: string): boolean {
+    return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
+  }
+
+  private resolveConfiguredProductId(): string {
+    const idProduto = this.configService.get<string>('CAKTO_ID_PRODUTO') ?? '';
+    const productId = this.configService.get<string>('CAKTO_PRODUCT_ID') ?? '';
+
+    if (this.isUuid(idProduto)) {
+      return idProduto;
+    }
+
+    if (this.isUuid(productId)) {
+      return productId;
+    }
+
+    return PaymentsService.DEFAULT_CAKTO_PRODUCT_ID;
+  }
+
   private toPaymentDto(payment: {
     id: string;
     status: PaymentStatus;
-    paymentMethod: import('@prisma/client').PaymentMethod;
     amount: Prisma.Decimal;
     productId: string;
     offerId: string;
@@ -158,7 +171,6 @@ export class PaymentsService {
     return {
       id: payment.id,
       status: payment.status,
-      paymentMethod: payment.paymentMethod,
       amount: payment.amount.toFixed(2),
       productId: payment.productId,
       offerId: payment.offerId,

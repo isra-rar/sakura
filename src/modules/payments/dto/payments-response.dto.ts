@@ -1,5 +1,5 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { PaymentMethod, PaymentStatus } from '@prisma/client';
+import { PaymentStatus } from '@prisma/client';
 
 export class PaymentDataDto {
   @ApiProperty({ format: 'uuid' })
@@ -7,9 +7,6 @@ export class PaymentDataDto {
 
   @ApiProperty({ enum: PaymentStatus })
   status!: PaymentStatus;
-
-  @ApiProperty({ enum: PaymentMethod })
-  paymentMethod!: PaymentMethod;
 
   @ApiProperty({ example: '29.90' })
   amount!: string;
@@ -39,6 +36,12 @@ export class CreatePaymentResultDto {
 
   @ApiProperty({ nullable: true })
   checkoutUrl!: string | null;
+
+  @ApiProperty({ nullable: true })
+  paymentUrl!: string | null;
+
+  @ApiProperty({ nullable: true })
+  status!: string | null;
 }
 
 export class PaymentResponseDto {

@@ -4,7 +4,7 @@ import {
   InternalServerErrorException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { PaymentStatus, Prisma } from '@prisma/client';
+import { PaymentMethod, PaymentStatus, Prisma } from '@prisma/client';
 import { createHash, timingSafeEqual } from 'crypto';
 import { CaktoWebhookDto } from '../dto/cakto-webhook.dto';
 import { CaktoEvent } from '../enums/cakto-event.enum';
@@ -27,7 +27,11 @@ export class CaktoWebhookService {
     const externalEventId = this.extractExternalEventId(payload);
 
     const dataObject = this.getDataObject(payload.data);
-    const externalOrderId = this.getStringValue(dataObject, 'order_id') ?? this.getStringValue(dataObject, 'id');
+    const webhookStatus = this.extractWebhookStatus(payload, dataObject);
+    const externalOrderId =
+      this.getStringValue(dataObject, 'order_id') ??
+      this.getStringValue(dataObject, 'id') ??
+      this.getNestedStringValue(dataObject, 'product', 'id');
     const externalReferenceId =
       this.getStringValue(dataObject, 'refId') ?? this.getStringValue(dataObject, 'external_reference_id');
 
@@ -38,6 +42,24 @@ export class CaktoWebhookService {
 
     if (!payment && externalReferenceId) {
       payment = await this.paymentsRepository.findByExternalReferenceId(externalReferenceId);
+    }
+
+    if (payment && this.getStringValue(dataObject, 'checkout')) {
+      const checkoutId = this.getStringValue(dataObject, 'checkout');
+      if (checkoutId && payment.productId && checkoutId !== payment.externalOrderId) {
+        await this.paymentsRepository.attachExternalOrderId(payment.id, externalOrderId ?? checkoutId);
+      }
+    }
+
+    if (payment && externalOrderId && !payment.externalOrderId) {
+      await this.paymentsRepository.attachExternalOrderId(payment.id, externalOrderId);
+    }
+
+    if (payment) {
+      const paymentMethod = this.extractPaymentMethod(dataObject);
+      if (paymentMethod) {
+        await this.paymentsRepository.updatePaymentMethod(payment.id, paymentMethod);
+      }
     }
 
     const eventSaved = await this.paymentsRepository.createWebhookEvent({
@@ -63,7 +85,7 @@ export class CaktoWebhookService {
       };
     }
 
-    const mappedStatus = this.mapEventToPaymentStatus(eventType);
+    const mappedStatus = this.mapWebhookToPaymentStatus(webhookStatus, eventType);
     if (!mappedStatus) {
       return {
         success: true,
@@ -104,6 +126,37 @@ export class CaktoWebhookService {
       default:
         return null;
     }
+  }
+
+  private mapWebhookToPaymentStatus(webhookStatus: string | null, eventType: string): PaymentStatus | null {
+    if (webhookStatus) {
+      switch (webhookStatus) {
+        case 'paid':
+        case 'approved':
+        case 'confirmed':
+          return PaymentStatus.PAID;
+        case 'pending':
+        case 'processing':
+        case 'waiting_payment':
+          return PaymentStatus.PENDING;
+        case 'refunded':
+        case 'refund':
+          return PaymentStatus.REFUNDED;
+        case 'chargedback':
+        case 'chargeback':
+          return PaymentStatus.CHARGEBACK;
+        case 'canceled':
+        case 'cancelled':
+          return PaymentStatus.CANCELED;
+        case 'refused':
+        case 'failed':
+          return PaymentStatus.FAILED;
+        default:
+          break;
+      }
+    }
+
+    return this.mapEventToPaymentStatus(eventType);
   }
 
   private validateWebhookSecret(payloadSecret: string | undefined, headerSecret: string | undefined): void {
@@ -151,6 +204,20 @@ export class CaktoWebhookService {
     return createHash('sha256').update(serialized).digest('hex');
   }
 
+  private extractWebhookStatus(payload: CaktoWebhookDto, data: Record<string, unknown>): string | null {
+    const topLevelStatus = this.getStringValueFromObject(payload as unknown as Record<string, unknown>, 'status');
+    if (topLevelStatus) {
+      return topLevelStatus.toLowerCase();
+    }
+
+    const dataStatus = this.getStringValue(data, 'status');
+    if (dataStatus) {
+      return dataStatus.toLowerCase();
+    }
+
+    return null;
+  }
+
   private getDataObject(data: Record<string, unknown> | undefined): Record<string, unknown> {
     if (!data || typeof data !== 'object') {
       return {};
@@ -166,5 +233,55 @@ export class CaktoWebhookService {
     }
 
     return value;
+  }
+
+  private getStringValueFromObject(source: Record<string, unknown>, key: string): string | null {
+    return this.getStringValue(source, key);
+  }
+
+  private getNestedStringValue(
+    source: Record<string, unknown>,
+    parentKey: string,
+    childKey: string,
+  ): string | null {
+    const parentValue = source[parentKey];
+    if (!parentValue || typeof parentValue !== 'object') {
+      return null;
+    }
+
+    return this.getStringValue(parentValue as Record<string, unknown>, childKey);
+  }
+
+  private extractPaymentMethod(data: Record<string, unknown>): PaymentMethod | null {
+    const rawValue =
+      this.getStringValue(data, 'payment_method') ??
+      this.getStringValue(data, 'paymentMethod') ??
+      this.getStringValue(data, 'method');
+
+    if (!rawValue) {
+      return null;
+    }
+
+    const normalized = rawValue.toLowerCase();
+
+    if (normalized === 'pix') {
+      return PaymentMethod.PIX;
+    }
+
+    if (normalized === 'boleto') {
+      return PaymentMethod.BOLETO;
+    }
+
+    if (
+      normalized === 'credit_card' ||
+      normalized === 'creditcard' ||
+      normalized === 'cartao' ||
+      normalized === 'cartao_credito' ||
+      normalized === 'cartao_de_credito'
+    ) {
+      return PaymentMethod.CREDIT_CARD;
+    }
+
+    return null;
   }
 }

@@ -1,7 +1,6 @@
-import { Body, Controller, Get, Param, Post, UseGuards } from '@nestjs/common';
+import { Controller, Get, Param, Post, UseGuards } from '@nestjs/common';
 import {
   ApiBearerAuth,
-  ApiBody,
   ApiOperation,
   ApiParam,
   ApiResponse,
@@ -13,7 +12,6 @@ import { UserRole } from '../../common/enums/user-role.enum';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { RolesGuard } from '../../common/guards/roles.guard';
 import { AuthenticatedRequestUser } from '../../common/interfaces/authenticated-request-user.interface';
-import { CreatePaymentDto } from './dto/create-payment.dto';
 import {
   CreatePaymentResponseDto,
   PaymentResponseDto,
@@ -30,13 +28,9 @@ export class PaymentsController {
 
   @Post()
   @ApiOperation({ summary: 'Iniciar checkout autenticado' })
-  @ApiBody({ type: CreatePaymentDto })
   @ApiResponse({ status: 201, type: CreatePaymentResponseDto })
-  async createPayment(
-    @CurrentUser() currentUser: AuthenticatedRequestUser,
-    @Body() dto: CreatePaymentDto,
-  ): Promise<CreatePaymentResponseDto> {
-    return this.paymentsService.createPayment(currentUser, dto);
+  async createPayment(@CurrentUser() currentUser: AuthenticatedRequestUser): Promise<CreatePaymentResponseDto> {
+    return this.paymentsService.createPayment(currentUser);
   }
 
   @Get(':id')

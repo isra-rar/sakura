@@ -25,7 +25,7 @@ export class PaymentsRepository {
 
   async createPayment(data: {
     userId: string;
-    externalOrderId: string;
+    externalOrderId: string | null;
     externalReferenceId: string;
     productId: string;
     offerId: string;
@@ -70,6 +70,24 @@ export class PaymentsRepository {
   async findByExternalReferenceId(externalReferenceId: string) {
     return this.prisma.payment.findUnique({
       where: { externalReferenceId },
+    });
+  }
+
+  async attachExternalOrderId(paymentId: string, externalOrderId: string): Promise<void> {
+    await this.prisma.payment.update({
+      where: { id: paymentId },
+      data: {
+        externalOrderId,
+      },
+    });
+  }
+
+  async updatePaymentMethod(paymentId: string, paymentMethod: PaymentMethod): Promise<void> {
+    await this.prisma.payment.update({
+      where: { id: paymentId },
+      data: {
+        paymentMethod,
+      },
     });
   }
 

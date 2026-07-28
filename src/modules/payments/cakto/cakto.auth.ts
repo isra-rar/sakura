@@ -51,6 +51,8 @@ export class CaktoAuthService {
       });
 
       if (!response.ok) {
+        const errorText = await response.text().catch(() => '');
+        console.error('[CaktoAuthService] Erro ao autenticar:', response.status, errorText);
         throw new ServiceUnavailableException('Falha ao autenticar com provedor de pagamentos.');
       }
 
