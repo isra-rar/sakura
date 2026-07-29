@@ -1,17 +1,13 @@
-import { Controller, Get, Param, Post, UseGuards } from '@nestjs/common';
-import {
-  ApiBearerAuth,
-  ApiOperation,
-  ApiParam,
-  ApiResponse,
-  ApiTags,
-} from '@nestjs/swagger';
+import { Body, Controller, Get, Param, Post, UseGuards } from '@nestjs/common';
+import { ApiBearerAuth, ApiResponse, ApiTags } from '@nestjs/swagger';
+import { Throttle } from '@nestjs/throttler';
 import { Roles } from '../../common/decorators/roles.decorator';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { UserRole } from '../../common/enums/user-role.enum';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { RolesGuard } from '../../common/guards/roles.guard';
 import { AuthenticatedRequestUser } from '../../common/interfaces/authenticated-request-user.interface';
+import { CreateCheckoutDto } from './dto/create-payment.dto';
 import {
   CreatePaymentResponseDto,
   PaymentResponseDto,
@@ -20,22 +16,20 @@ import {
 import { PaymentsService } from './payments.service';
 
 @ApiTags('Checkout')
-@ApiBearerAuth()
-@UseGuards(JwtAuthGuard)
 @Controller({ path: 'checkout/session', version: '1' })
 export class PaymentsController {
   constructor(private readonly paymentsService: PaymentsService) {}
 
   @Post()
-  @ApiOperation({ summary: 'Iniciar checkout autenticado' })
+  @Throttle({ default: { ttl: 60000, limit: 10 } })
   @ApiResponse({ status: 201, type: CreatePaymentResponseDto })
-  async createPayment(@CurrentUser() currentUser: AuthenticatedRequestUser): Promise<CreatePaymentResponseDto> {
-    return this.paymentsService.createPayment(currentUser);
+  async createPayment(@Body() dto: CreateCheckoutDto): Promise<CreatePaymentResponseDto> {
+    return this.paymentsService.createCheckoutSession(dto);
   }
 
   @Get(':id')
-  @ApiOperation({ summary: 'Consultar checkout por ID' })
-  @ApiParam({ name: 'id', type: 'string' })
+  @ApiBearerAuth()
+  @UseGuards(JwtAuthGuard)
   @ApiResponse({ status: 200, type: PaymentResponseDto })
   async getPaymentById(
     @Param('id') paymentId: string,
@@ -45,10 +39,9 @@ export class PaymentsController {
   }
 
   @Post(':id/refund')
+  @ApiBearerAuth()
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(UserRole.ADMIN)
-  @ApiOperation({ summary: 'Solicitar reversão de checkout (ADMIN)' })
-  @ApiParam({ name: 'id', type: 'string' })
   @ApiResponse({ status: 201, type: RefundResponseDto })
   async requestRefund(@Param('id') paymentId: string): Promise<RefundResponseDto> {
     return this.paymentsService.requestRefund(paymentId);

@@ -1,27 +1,11 @@
 import { Injectable } from '@nestjs/common';
-import { PaymentMethod, PaymentStatus, Prisma, User } from '@prisma/client';
+import { PaymentMethod, PaymentStatus, Prisma } from '@prisma/client';
 import { PrismaClientKnownRequestError } from '@prisma/client/runtime/library';
 import { PrismaService } from '../../database/prisma.service';
 
 @Injectable()
 export class PaymentsRepository {
   constructor(private readonly prisma: PrismaService) {}
-
-  async findActiveUserById(userId: string): Promise<Pick<User, 'id' | 'name' | 'email' | 'role' | 'status'> | null> {
-    return this.prisma.user.findFirst({
-      where: {
-        id: userId,
-        deletedAt: null,
-      },
-      select: {
-        id: true,
-        name: true,
-        email: true,
-        role: true,
-        status: true,
-      },
-    });
-  }
 
   async createPayment(data: {
     userId: string;
@@ -31,6 +15,13 @@ export class PaymentsRepository {
     offerId: string;
     amount: Prisma.Decimal;
     paymentMethod: PaymentMethod;
+    status: PaymentStatus;
+    paymentMethodName: string | null;
+    installments: number | null;
+    reason: string | null;
+    refundReason: string | null;
+    cardBrand: string | null;
+    cardLastDigits: string | null;
   }) {
     return this.prisma.payment.create({
       data: {
@@ -41,7 +32,14 @@ export class PaymentsRepository {
         offerId: data.offerId,
         amount: data.amount,
         paymentMethod: data.paymentMethod,
-        status: PaymentStatus.PENDING,
+        status: data.status,
+        paymentMethodName: data.paymentMethodName,
+        installments: data.installments,
+        reason: data.reason,
+        refundReason: data.refundReason,
+        cardBrand: data.cardBrand,
+        cardLastDigits: data.cardLastDigits,
+        paidAt: data.status === PaymentStatus.PAID ? new Date() : null,
       },
     });
   }
@@ -73,27 +71,33 @@ export class PaymentsRepository {
     });
   }
 
-  async attachExternalOrderId(paymentId: string, externalOrderId: string): Promise<void> {
-    await this.prisma.payment.update({
-      where: { id: paymentId },
-      data: {
-        externalOrderId,
-      },
+  async findUserByEmail(email: string) {
+    return this.prisma.user.findUnique({
+      where: { email },
+      select: { id: true },
     });
   }
 
-  async updatePaymentMethod(paymentId: string, paymentMethod: PaymentMethod): Promise<void> {
-    await this.prisma.payment.update({
-      where: { id: paymentId },
+  async createUserForPurchase(data: { name: string; email: string; passwordHash: string }): Promise<{ id: string }> {
+    return this.prisma.user.create({
       data: {
-        paymentMethod,
+        name: data.name,
+        email: data.email,
+        password: data.passwordHash,
       },
+      select: { id: true },
     });
   }
 
-  async updatePaymentStatus(paymentId: string, status: PaymentStatus): Promise<void> {
+  async updatePaymentStatus(
+    paymentId: string,
+    status: PaymentStatus,
+    data?: { reason: string | null; refundReason: string | null },
+  ): Promise<void> {
     const updateData: Prisma.PaymentUpdateInput = {
       status,
+      reason: data?.reason ?? undefined,
+      refundReason: data?.refundReason ?? undefined,
     };
 
     if (status === PaymentStatus.PAID) {
@@ -150,6 +154,12 @@ export class PaymentsRepository {
         isActive: false,
         revokedAt: new Date(),
       },
+    });
+  }
+
+  async findWebhookEventByExternalId(externalEventId: string) {
+    return this.prisma.paymentWebhookEvent.findUnique({
+      where: { externalEventId },
     });
   }
 

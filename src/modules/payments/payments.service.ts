@@ -1,16 +1,10 @@
-import {
-  BadGatewayException,
-  ConflictException,
-  ForbiddenException,
-  Injectable,
-  NotFoundException,
-  UnauthorizedException,
-} from '@nestjs/common';
+import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { PaymentMethod, PaymentStatus, Prisma, UserRole, UserStatus } from '@prisma/client';
+import { PaymentStatus, Prisma, UserRole } from '@prisma/client';
 import { randomUUID } from 'crypto';
 import { AuthenticatedRequestUser } from '../../common/interfaces/authenticated-request-user.interface';
 import { CaktoClient } from './cakto/cakto.client';
+import { CreateCheckoutDto } from './dto/create-payment.dto';
 import {
   CreatePaymentResponseDto,
   PaymentDataDto,
@@ -29,18 +23,7 @@ export class PaymentsService {
     private readonly configService: ConfigService,
   ) {}
 
-  async createPayment(
-    currentUser: AuthenticatedRequestUser,
-  ): Promise<CreatePaymentResponseDto> {
-    const user = await this.paymentsRepository.findActiveUserById(currentUser.userId);
-    if (!user) {
-      throw new UnauthorizedException('Usuário não autenticado.');
-    }
-
-    if (user.status === UserStatus.INACTIVE || user.status === UserStatus.BLOCKED) {
-      throw new ForbiddenException('Usuário não pode iniciar pagamento.');
-    }
-
+  async createCheckoutSession(dto: CreateCheckoutDto): Promise<CreatePaymentResponseDto> {
     const externalReferenceId = randomUUID();
     const configuredProductId = this.resolveConfiguredProductId();
 
@@ -48,34 +31,16 @@ export class PaymentsService {
       productId: configuredProductId,
       externalReferenceId,
       customer: {
-        name: user.name,
-        email: user.email,
+        name: dto.name,
+        email: dto.email,
       },
     });
 
-    const productId = checkoutSession.productId || configuredProductId;
-    const offerId = checkoutSession.offerId;
-
-    if (!productId || !offerId) {
-      throw new BadGatewayException('Não foi possível identificar produto/oferta no checkout da Cakto.');
-    }
-
-    const amount = this.parseAmountToDecimal(checkoutSession.amount);
-
-    const payment = await this.paymentsRepository.createPayment({
-      userId: user.id,
-      externalOrderId: checkoutSession.externalOrderId,
-      externalReferenceId,
-      productId,
-      offerId,
-      amount,
-      paymentMethod: PaymentMethod.PIX,
-    });
+    console.log('[PaymentsService] Checkout criado com externalReferenceId:', externalReferenceId);
 
     return {
       success: true,
       data: {
-        payment: this.toPaymentDto(payment),
         checkoutUrl: checkoutSession.checkoutUrl ?? null,
         paymentUrl: checkoutSession.paymentUrl ?? null,
         status: checkoutSession.status ?? null,
@@ -123,19 +88,6 @@ export class PaymentsService {
       success: true,
       message: 'Solicitação de reembolso enviada com sucesso.',
     };
-  }
-
-  private parseAmountToDecimal(amount: string | number): Prisma.Decimal {
-    if (typeof amount === 'number') {
-      return new Prisma.Decimal(amount.toFixed(2));
-    }
-
-    const parsed = Number(amount);
-    if (Number.isNaN(parsed)) {
-      throw new BadGatewayException('Valor financeiro inválido retornado pelo provedor.');
-    }
-
-    return new Prisma.Decimal(parsed.toFixed(2));
   }
 
   private isUuid(value: string): boolean {

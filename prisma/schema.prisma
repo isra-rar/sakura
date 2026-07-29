@@ -93,6 +93,12 @@ model Payment {
   amount              Decimal              @db.Decimal(10, 2)
   status              PaymentStatus        @default(PENDING)
   paymentMethod       PaymentMethod
+  paymentMethodName   String?
+  cardBrand           String?
+  cardLastDigits      String?
+  installments        Int?
+  reason              String?
+  refundReason         String?
   paidAt              DateTime?
   refundedAt          DateTime?
   createdAt           DateTime             @default(now())

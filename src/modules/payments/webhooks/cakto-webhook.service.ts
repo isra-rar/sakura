@@ -5,10 +5,14 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { PaymentMethod, PaymentStatus, Prisma } from '@prisma/client';
-import { createHash, timingSafeEqual } from 'crypto';
+import * as bcrypt from 'bcrypt';
+import { createHash, randomBytes, timingSafeEqual } from 'crypto';
 import { CaktoWebhookDto } from '../dto/cakto-webhook.dto';
 import { CaktoEvent } from '../enums/cakto-event.enum';
 import { PaymentsRepository } from '../payments.repository';
+
+const GENERATED_PASSWORD_LENGTH = 12;
+const BCRYPT_SALT_ROUNDS = 12;
 
 @Injectable()
 export class CaktoWebhookService {
@@ -26,6 +30,15 @@ export class CaktoWebhookService {
     const eventType = this.extractEventType(payload);
     const externalEventId = this.extractExternalEventId(payload);
 
+    const existingEvent = await this.paymentsRepository.findWebhookEventByExternalId(externalEventId);
+    if (existingEvent) {
+      return {
+        success: true,
+        processed: false,
+        duplicate: true,
+      };
+    }
+
     const dataObject = this.getDataObject(payload.data);
     const webhookStatus = this.extractWebhookStatus(payload, dataObject);
     const externalOrderId =
@@ -33,7 +46,24 @@ export class CaktoWebhookService {
       this.getStringValue(dataObject, 'id') ??
       this.getNestedStringValue(dataObject, 'product', 'id');
     const externalReferenceId =
-      this.getStringValue(dataObject, 'refId') ?? this.getStringValue(dataObject, 'external_reference_id');
+      this.getStringValue(dataObject, 'refId') ??
+      this.getStringValue(dataObject, 'external_reference_id') ??
+      this.getStringValue(dataObject, 'externalReferenceId');
+
+    const productId = this.getNestedStringValue(dataObject, 'product', 'id') ?? this.getStringValue(dataObject, 'productId');
+    const offerId = this.getNestedStringValue(dataObject, 'offer', 'id') ?? this.getStringValue(dataObject, 'offerId');
+    const amount = this.extractAmount(dataObject);
+    const customerEmail = this.extractCustomerEmail(dataObject);
+    const customerName = this.extractCustomerName(dataObject);
+    const paymentMethod = this.extractPaymentMethod(dataObject);
+    const mappedStatus = this.mapWebhookToPaymentStatus(webhookStatus, eventType);
+    const paymentMethodName = this.getStringValue(dataObject, 'paymentMethodName');
+    const installments = this.extractInstallments(dataObject);
+    const reason = this.getStringValue(dataObject, 'reason');
+    const refundReason = this.getStringValue(dataObject, 'refund_reason');
+    const cardBrand = this.getNestedStringValue(dataObject, 'card', 'brand');
+    const cardLastDigits = this.getNestedStringValue(dataObject, 'card', 'lastDigits');
+
 
     let payment = null;
     if (externalOrderId) {
@@ -44,71 +74,87 @@ export class CaktoWebhookService {
       payment = await this.paymentsRepository.findByExternalReferenceId(externalReferenceId);
     }
 
-    if (payment && this.getStringValue(dataObject, 'checkout')) {
-      const checkoutId = this.getStringValue(dataObject, 'checkout');
-      if (checkoutId && payment.productId && checkoutId !== payment.externalOrderId) {
-        await this.paymentsRepository.attachExternalOrderId(payment.id, externalOrderId ?? checkoutId);
+    const isPurchaseApproved = eventType === CaktoEvent.PURCHASE_APPROVED;
+    const isPurchaseRefused = eventType === CaktoEvent.PURCHASE_REFUSED;
+
+    if (
+      !payment &&
+      mappedStatus &&
+      (isPurchaseApproved || isPurchaseRefused) &&
+      customerEmail &&
+      productId &&
+      offerId &&
+      amount !== null
+    ) {
+      const userId = await this.findOrCreateUserForPurchase(customerEmail, customerName ?? customerEmail);
+
+      payment = await this.paymentsRepository.createPayment({
+        userId,
+        externalOrderId: externalOrderId ?? null,
+        externalReferenceId: externalReferenceId ?? externalEventId,
+        productId,
+        offerId,
+        amount: new Prisma.Decimal(amount.toFixed(2)),
+        paymentMethod: paymentMethod ?? PaymentMethod.PIX,
+        status: mappedStatus,
+        paymentMethodName,
+        installments,
+        reason,
+        refundReason,
+        cardBrand,
+        cardLastDigits,
+      });
+
+
+      if (isPurchaseApproved) {
+        await this.paymentsRepository.grantAccess(userId, productId);
+      }
+    } else if (payment && mappedStatus && mappedStatus !== payment.status) {
+      await this.paymentsRepository.updatePaymentStatus(payment.id, mappedStatus, {
+        reason,
+        refundReason,
+      });
+
+      const isRefundOrChargeback = eventType === CaktoEvent.REFUND || eventType === CaktoEvent.CHARGEBACK;
+
+      if (isRefundOrChargeback) {
+        await this.paymentsRepository.revokeAccess(payment.userId, payment.productId);
       }
     }
 
-    if (payment && externalOrderId && !payment.externalOrderId) {
-      await this.paymentsRepository.attachExternalOrderId(payment.id, externalOrderId);
-    }
-
-    if (payment) {
-      const paymentMethod = this.extractPaymentMethod(dataObject);
-      if (paymentMethod) {
-        await this.paymentsRepository.updatePaymentMethod(payment.id, paymentMethod);
-      }
-    }
-
-    const eventSaved = await this.paymentsRepository.createWebhookEvent({
+    await this.paymentsRepository.createWebhookEvent({
       externalEventId,
       eventType,
       payload: payload as unknown as Prisma.InputJsonValue,
       paymentId: payment?.id ?? null,
     });
 
-    if (!eventSaved) {
-      return {
-        success: true,
-        processed: false,
-        duplicate: true,
-      };
-    }
-
-    if (!payment) {
-      return {
-        success: true,
-        processed: true,
-        duplicate: false,
-      };
-    }
-
-    const mappedStatus = this.mapWebhookToPaymentStatus(webhookStatus, eventType);
-    if (!mappedStatus) {
-      return {
-        success: true,
-        processed: true,
-        duplicate: false,
-      };
-    }
-
-    await this.paymentsRepository.updatePaymentStatus(payment.id, mappedStatus);
-
-    if (mappedStatus === PaymentStatus.PAID) {
-      await this.paymentsRepository.grantAccess(payment.userId, payment.productId);
-    }
-
-    if (mappedStatus === PaymentStatus.REFUNDED || mappedStatus === PaymentStatus.CHARGEBACK) {
-      await this.paymentsRepository.revokeAccess(payment.userId, payment.productId);
-    }
-
     return {
       success: true,
       processed: true,
       duplicate: false,
     };
+  }
+
+  private async findOrCreateUserForPurchase(email: string, name: string): Promise<string> {
+    const existingUser = await this.paymentsRepository.findUserByEmail(email);
+    if (existingUser) {
+      return existingUser.id;
+    }
+
+    const generatedPassword = randomBytes(GENERATED_PASSWORD_LENGTH)
+      .toString('base64')
+      .replace(/[^a-zA-Z0-9]/g, '')
+      .slice(0, GENERATED_PASSWORD_LENGTH);
+    const passwordHash = await bcrypt.hash(generatedPassword, BCRYPT_SALT_ROUNDS);
+
+    const createdUser = await this.paymentsRepository.createUserForPurchase({
+      name,
+      email,
+      passwordHash,
+    });
+
+    return createdUser.id;
   }
 
   private mapEventToPaymentStatus(eventType: string): PaymentStatus | null {
@@ -250,6 +296,60 @@ export class CaktoWebhookService {
     }
 
     return this.getStringValue(parentValue as Record<string, unknown>, childKey);
+  }
+
+  private extractCustomerEmail(data: Record<string, unknown>): string | null {
+    const customer = data.customer;
+    if (!customer || typeof customer !== 'object') {
+      return null;
+    }
+
+    return this.getStringValue(customer as Record<string, unknown>, 'email');
+  }
+
+  private extractCustomerName(data: Record<string, unknown>): string | null {
+    const customer = data.customer;
+    if (!customer || typeof customer !== 'object') {
+      return null;
+    }
+
+    return this.getStringValue(customer as Record<string, unknown>, 'name');
+  }
+
+  private extractAmount(data: Record<string, unknown>): number | null {
+    const candidates = ['amount', 'baseAmount', 'totalAmount', 'price', 'value'];
+
+    for (const candidate of candidates) {
+      const rawValue = data[candidate];
+      if (typeof rawValue === 'number' && Number.isFinite(rawValue)) {
+        return rawValue;
+      }
+
+      if (typeof rawValue === 'string') {
+        const parsed = Number(rawValue);
+        if (!Number.isNaN(parsed)) {
+          return parsed;
+        }
+      }
+    }
+
+    return null;
+  }
+
+  private extractInstallments(data: Record<string, unknown>): number | null {
+    const rawValue = data.installments;
+    if (typeof rawValue === 'number' && Number.isFinite(rawValue)) {
+      return rawValue;
+    }
+
+    if (typeof rawValue === 'string') {
+      const parsed = Number(rawValue);
+      if (!Number.isNaN(parsed)) {
+        return parsed;
+      }
+    }
+
+    return null;
   }
 
   private extractPaymentMethod(data: Record<string, unknown>): PaymentMethod | null {

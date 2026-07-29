@@ -2,13 +2,13 @@ import { ApiProperty } from '@nestjs/swagger';
 import { PaymentStatus } from '@prisma/client';
 
 export class PaymentDataDto {
-  @ApiProperty({ format: 'uuid' })
+  @ApiProperty()
   id!: string;
 
-  @ApiProperty({ enum: PaymentStatus })
+  @ApiProperty()
   status!: PaymentStatus;
 
-  @ApiProperty({ example: '29.90' })
+  @ApiProperty()
   amount!: string;
 
   @ApiProperty()
@@ -31,9 +31,6 @@ export class PaymentDataDto {
 }
 
 export class CreatePaymentResultDto {
-  @ApiProperty({ type: PaymentDataDto })
-  payment!: PaymentDataDto;
-
   @ApiProperty({ nullable: true })
   checkoutUrl!: string | null;
 
@@ -45,7 +42,7 @@ export class CreatePaymentResultDto {
 }
 
 export class PaymentResponseDto {
-  @ApiProperty({ example: true })
+  @ApiProperty()
   success!: boolean;
 
   @ApiProperty({ type: PaymentDataDto })
@@ -53,7 +50,7 @@ export class PaymentResponseDto {
 }
 
 export class CreatePaymentResponseDto {
-  @ApiProperty({ example: true })
+  @ApiProperty()
   success!: boolean;
 
   @ApiProperty({ type: CreatePaymentResultDto })
@@ -61,20 +58,20 @@ export class CreatePaymentResponseDto {
 }
 
 export class RefundResponseDto {
-  @ApiProperty({ example: true })
+  @ApiProperty()
   success!: boolean;
 
-  @ApiProperty({ example: 'Solicitação de reembolso enviada com sucesso.' })
+  @ApiProperty()
   message!: string;
 }
 
 export class WebhookResponseDto {
-  @ApiProperty({ example: true })
+  @ApiProperty()
   success!: boolean;
 
-  @ApiProperty({ example: true })
+  @ApiProperty()
   processed!: boolean;
 
-  @ApiProperty({ example: false })
+  @ApiProperty()
   duplicate!: boolean;
 }
