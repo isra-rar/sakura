@@ -1,13 +1,16 @@
 import {
+  BadRequestException,
   ConflictException,
   ForbiddenException,
   Injectable,
+  Logger,
   UnauthorizedException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
 import { UserStatus } from '@prisma/client';
 import * as bcrypt from 'bcrypt';
+import * as crypto from 'crypto';
 import { JwtPayload } from '../common/interfaces/jwt-payload.interface';
 import {
   DEFAULT_BCRYPT_SALT_ROUNDS,
@@ -15,17 +18,28 @@ import {
 } from './constants/auth.constants';
 import {
   AuthUserResponseDto,
+  ChangePasswordResponseDto,
+  CompleteOnboardingResponseDto,
+  ForgotPasswordResponseDto,
   LoginResponseDto,
   MeResponseDto,
   RegisterResponseDto,
+  ResetPasswordResponseDto,
 } from './dto/auth-response.dto';
+import { ChangePasswordDto } from './dto/change-password.dto';
+import { ForgotPasswordDto } from './dto/forgot-password.dto';
 import { LoginDto } from './dto/login.dto';
 import { RegisterDto } from './dto/register.dto';
+import { ResetPasswordDto } from './dto/reset-password.dto';
 import { AuthMapper } from './mapper/auth.mapper';
 import { AuthRepository } from './auth.repository';
 
+const RESET_TOKEN_TTL_MINUTES = 30;
+
 @Injectable()
 export class AuthService {
+  private readonly logger = new Logger(AuthService.name);
+
   constructor(
     private readonly authRepository: AuthRepository,
     private readonly jwtService: JwtService,
@@ -96,6 +110,41 @@ export class AuthService {
     };
   }
 
+  async changePassword(
+    userId: string,
+    dto: ChangePasswordDto,
+  ): Promise<ChangePasswordResponseDto> {
+    const user = await this.authRepository.findById(userId);
+
+    if (!user) {
+      throw new UnauthorizedException('Usuário não autenticado.');
+    }
+
+    const passwordMatches = await bcrypt.compare(dto.currentPassword, user.password);
+
+    if (!passwordMatches) {
+      throw new UnauthorizedException('Senha atual inválida.');
+    }
+
+    const saltRounds = this.getBcryptSaltRounds();
+    const newPasswordHash = await bcrypt.hash(dto.newPassword, saltRounds);
+    await this.authRepository.updatePassword(user.id, newPasswordHash);
+
+    return { success: true };
+  }
+
+  async completeOnboarding(userId: string): Promise<CompleteOnboardingResponseDto> {
+    const user = await this.authRepository.findById(userId);
+
+    if (!user) {
+      throw new UnauthorizedException('Usuário não autenticado.');
+    }
+
+    await this.authRepository.completeOnboarding(user.id);
+
+    return { success: true };
+  }
+
   async me(userId: string): Promise<MeResponseDto> {
     const user = await this.authRepository.findById(userId);
 
@@ -117,6 +166,41 @@ export class AuthService {
     }
 
     return AuthMapper.toAuthUserResponse(user);
+  }
+
+  async forgotPassword(dto: ForgotPasswordDto): Promise<ForgotPasswordResponseDto> {
+    const genericMessage =
+      'Se o e-mail estiver cadastrado, você receberá instruções para redefinir sua senha.';
+
+    const user = await this.authRepository.findByEmail(dto.email);
+
+    if (user) {
+      const rawToken = crypto.randomBytes(32).toString('hex');
+      const tokenHash = crypto.createHash('sha256').update(rawToken).digest('hex');
+      const expiresAt = new Date(Date.now() + RESET_TOKEN_TTL_MINUTES * 60 * 1000);
+
+      await this.authRepository.setResetPasswordToken(user.id, tokenHash, expiresAt);
+
+      // TODO: enviar rawToken por e-mail via serviço externo (ainda não configurado).
+      this.logger.log(`Token de redefinição de senha para ${user.email}: ${rawToken}`);
+    }
+
+    return { success: true, message: genericMessage };
+  }
+
+  async resetPassword(dto: ResetPasswordDto): Promise<ResetPasswordResponseDto> {
+    const tokenHash = crypto.createHash('sha256').update(dto.token).digest('hex');
+    const user = await this.authRepository.findByResetPasswordTokenHash(tokenHash);
+
+    if (!user || !user.resetPasswordExpires || user.resetPasswordExpires < new Date()) {
+      throw new BadRequestException('Token inválido ou expirado.');
+    }
+
+    const saltRounds = this.getBcryptSaltRounds();
+    const newPasswordHash = await bcrypt.hash(dto.newPassword, saltRounds);
+    await this.authRepository.updatePasswordAndClearResetToken(user.id, newPasswordHash);
+
+    return { success: true };
   }
 
   private getBcryptSaltRounds(): number {

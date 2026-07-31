@@ -12,6 +12,9 @@ export class AuthMapper {
       role: user.role,
       status: user.status,
       avatar: user.avatar,
+      mustChangePassword: user.mustChangePassword,
+      hasCompletedOnboarding: user.hasCompletedOnboarding,
+      resetPasswordExpires: user.resetPasswordExpires,
     });
   }
 
@@ -31,6 +34,8 @@ export class AuthMapper {
       role: user.role,
       status: user.status,
       avatar: user.avatar,
+      mustChangePassword: user.mustChangePassword,
+      hasCompletedOnboarding: user.hasCompletedOnboarding,
     };
   }
 }

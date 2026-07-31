@@ -19,6 +19,12 @@ export class AuthUserResponseDto {
 
   @ApiProperty({ nullable: true })
   avatar!: string | null;
+
+  @ApiProperty()
+  mustChangePassword!: boolean;
+
+  @ApiProperty()
+  hasCompletedOnboarding!: boolean;
 }
 
 export class RegisterDataDto {
@@ -65,4 +71,27 @@ export class MeResponseDto {
 
   @ApiProperty({ type: AuthUserResponseDto })
   data!: AuthUserResponseDto;
+}
+
+export class ChangePasswordResponseDto {
+  @ApiProperty({ example: true })
+  success!: boolean;
+}
+
+export class CompleteOnboardingResponseDto {
+  @ApiProperty({ example: true })
+  success!: boolean;
+}
+
+export class ForgotPasswordResponseDto {
+  @ApiProperty({ example: true })
+  success!: boolean;
+
+  @ApiProperty({ example: 'Se o e-mail estiver cadastrado, você receberá instruções para redefinir sua senha.' })
+  message!: string;
+}
+
+export class ResetPasswordResponseDto {
+  @ApiProperty({ example: true })
+  success!: boolean;
 }

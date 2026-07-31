@@ -1,9 +1,14 @@
-import { ValidationPipe, VersioningType } from '@nestjs/common';
+import {
+  BadRequestException,
+  ValidationPipe,
+  VersioningType,
+} from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { NestFactory } from '@nestjs/core';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import helmet from 'helmet';
 import { AppModule } from './app.module';
+import { HttpExceptionFilter } from './common/filters/http-exception.filter';
 
 async function bootstrap(): Promise<void> {
   const app = await NestFactory.create(AppModule);
@@ -21,8 +26,21 @@ async function bootstrap(): Promise<void> {
       whitelist: true,
       forbidNonWhitelisted: true,
       transform: true,
+      forbidUnknownValues: false,
+      exceptionFactory: (errors) => {
+        const messages = errors
+          .flatMap((error) => Object.values(error.constraints ?? {}))
+          .filter(Boolean);
+        return new BadRequestException(
+          messages.length > 0
+            ? messages.join(' ')
+            : 'Dados inválidos. Verifique os campos enviados.',
+        );
+      },
     }),
   );
+
+  app.useGlobalFilters(new HttpExceptionFilter());
 
   const corsOrigin = configService.get<string>('CORS_ORIGIN');
   app.enableCors({

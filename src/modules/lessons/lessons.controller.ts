@@ -9,7 +9,11 @@ import {
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { AuthenticatedRequestUser } from '../../common/interfaces/authenticated-request-user.interface';
-import { CompleteLessonResponseDto, LessonDetailsResponseDto } from './dto/lesson-response.dto';
+import {
+  CompleteLessonResponseDto,
+  LessonDetailsResponseDto,
+  ListModulesResponseDto,
+} from './dto/lesson-response.dto';
 import { LessonsService } from './lessons.service';
 
 @ApiTags('Lessons')
@@ -18,6 +22,15 @@ import { LessonsService } from './lessons.service';
 @Controller({ path: 'lessons', version: '1' })
 export class LessonsController {
   constructor(private readonly lessonsService: LessonsService) {}
+
+  @Get()
+  @ApiOperation({ summary: 'Listar módulos e aulas publicadas' })
+  @ApiResponse({ status: 200, type: ListModulesResponseDto })
+  async listModules(
+    @CurrentUser() currentUser: AuthenticatedRequestUser,
+  ): Promise<ListModulesResponseDto> {
+    return this.lessonsService.listModules(currentUser);
+  }
 
   @Get(':id')
   @ApiOperation({ summary: 'Buscar detalhes da aula' })

@@ -16,32 +16,79 @@ model User {
   avatar        String?
   status        UserStatus @default(ACTIVE)
   emailVerified Boolean    @default(false)
+  mustChangePassword Boolean @default(true)
+  hasCompletedOnboarding Boolean @default(false)
+  resetPasswordToken   String?
+  resetPasswordExpires DateTime?
   createdAt     DateTime   @default(now())
   updatedAt     DateTime   @updatedAt
   deletedAt     DateTime?
   payments      Payment[]
   accesses      UserAccess[]
   progresses    Progress[]
+  profile       UserProfile?
+  weightRecords WeightRecord[]
+  nutritionPlan NutritionPlan?
 
   @@index([status])
   @@index([deletedAt])
 }
 
-model Module {
+model UserProfile {
   id          String   @id @default(uuid()) @db.Uuid
+  userId      String   @unique @db.Uuid
+  nome        String
+  idade       Int
+  altura      Int
+  pesoInicial Decimal  @db.Decimal(5, 2)
+  pesoAtual   Decimal  @db.Decimal(5, 2)
+  pesoMeta    Decimal  @db.Decimal(5, 2)
+  incomodos   String[]
+  atividade   String
+  objetivo    String
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  user        User     @relation(fields: [userId], references: [id])
+}
+
+model WeightRecord {
+  id         String   @id @default(uuid()) @db.Uuid
+  userId     String   @db.Uuid
+  peso       Decimal  @db.Decimal(5, 2)
+  recordedAt DateTime @default(now())
+  user       User     @relation(fields: [userId], references: [id])
+
+  @@index([userId])
+}
+
+model NutritionPlan {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @unique @db.Uuid
+  calorias  Int
+  refeicoes Json
+  respostas Json
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  user      User     @relation(fields: [userId], references: [id])
+}
+
+model Module {
+  id          String     @id @default(uuid()) @db.Uuid
   title       String
   description String?
   coverImage  String?
+  type        ModuleType @default(GENERAL)
   order       Int
-  isPublished Boolean  @default(false)
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  isPublished Boolean    @default(false)
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
   deletedAt   DateTime?
   lessons     Lesson[]
 
   @@index([order])
   @@index([isPublished])
   @@index([deletedAt])
+  @@index([type])
 }
 
 model Lesson {
@@ -51,6 +98,8 @@ model Lesson {
   description String?
   videoUrl    String?
   thumbnail   String?
+  icon        String?
+  focusArea   String?
   duration    Int?
   order       Int
   isPublished Boolean    @default(false)
@@ -64,6 +113,7 @@ model Lesson {
   @@index([order])
   @@index([isPublished])
   @@index([deletedAt])
+  @@index([focusArea])
 }
 
 model Progress {
@@ -163,4 +213,10 @@ enum UserStatus {
   ACTIVE
   INACTIVE
   BLOCKED
+}
+
+enum ModuleType {
+  WORKOUT
+  RECOVERY
+  GENERAL
 }

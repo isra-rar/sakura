@@ -3,11 +3,11 @@ import { IsEmail, IsString, MinLength } from 'class-validator';
 
 export class LoginDto {
   @ApiProperty({ example: 'maria@email.com' })
-  @IsEmail()
+  @IsEmail({}, { message: 'Informe um e-mail válido.' })
   email!: string;
 
   @ApiProperty({ minLength: 8, example: '12345678' })
-  @IsString()
-  @MinLength(8)
+  @IsString({ message: 'A senha deve ser um texto.' })
+  @MinLength(8, { message: 'A senha deve ter no mínimo 8 caracteres.' })
   password!: string;
 }

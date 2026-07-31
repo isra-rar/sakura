@@ -27,6 +27,43 @@ export class LessonsRepository {
     });
   }
 
+  async findPublishedModulesWithLessons() {
+    return this.prisma.module.findMany({
+      where: {
+        isPublished: true,
+        deletedAt: null,
+      },
+      orderBy: { order: 'asc' },
+      include: {
+        lessons: {
+          where: {
+            isPublished: true,
+            deletedAt: null,
+          },
+          orderBy: { order: 'asc' },
+        },
+      },
+    });
+  }
+
+  async findCompletedLessonIdsByUser(userId: string): Promise<string[]> {
+    const progresses = await this.prisma.progress.findMany({
+      where: { userId, completed: true },
+      select: { lessonId: true },
+    });
+    return progresses.map((progress) => progress.lessonId);
+  }
+
+  async findCompletedProgressWithLessonDurationByUser(userId: string) {
+    return this.prisma.progress.findMany({
+      where: { userId, completed: true },
+      select: {
+        completedAt: true,
+        lesson: { select: { duration: true } },
+      },
+    });
+  }
+
   async findProgressByUserAndLesson(userId: string, lessonId: string) {
     return this.prisma.progress.findUnique({
       where: {

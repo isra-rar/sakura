@@ -57,4 +57,64 @@ export class AuthRepository {
 
     return AuthMapper.toEntity(user);
   }
+
+  async updatePassword(id: string, passwordHash: string): Promise<void> {
+    await this.prisma.user.update({
+      where: { id },
+      data: {
+        password: passwordHash,
+        mustChangePassword: false,
+      },
+    });
+  }
+
+  async completeOnboarding(id: string): Promise<void> {
+    await this.prisma.user.update({
+      where: { id },
+      data: {
+        hasCompletedOnboarding: true,
+      },
+    });
+  }
+
+  async setResetPasswordToken(
+    id: string,
+    tokenHash: string,
+    expiresAt: Date,
+  ): Promise<void> {
+    await this.prisma.user.update({
+      where: { id },
+      data: {
+        resetPasswordToken: tokenHash,
+        resetPasswordExpires: expiresAt,
+      },
+    });
+  }
+
+  async findByResetPasswordTokenHash(tokenHash: string): Promise<AuthUserEntity | null> {
+    const user = await this.prisma.user.findFirst({
+      where: {
+        resetPasswordToken: tokenHash,
+        deletedAt: null,
+      },
+    });
+
+    if (!user) {
+      return null;
+    }
+
+    return AuthMapper.toEntity(user);
+  }
+
+  async updatePasswordAndClearResetToken(id: string, passwordHash: string): Promise<void> {
+    await this.prisma.user.update({
+      where: { id },
+      data: {
+        password: passwordHash,
+        mustChangePassword: false,
+        resetPasswordToken: null,
+        resetPasswordExpires: null,
+      },
+    });
+  }
 }

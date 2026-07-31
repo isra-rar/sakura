@@ -3,11 +3,11 @@ import { IsEmail, IsNotEmpty, IsString } from 'class-validator';
 
 export class CreateCheckoutDto {
   @ApiProperty()
-  @IsString()
-  @IsNotEmpty()
+  @IsString({ message: 'O nome deve ser um texto.' })
+  @IsNotEmpty({ message: 'Informe seu nome.' })
   name!: string;
 
   @ApiProperty()
-  @IsEmail()
+  @IsEmail({}, { message: 'Informe um e-mail válido.' })
   email!: string;
 }
