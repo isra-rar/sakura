@@ -95,3 +95,8 @@ export class ResetPasswordResponseDto {
   @ApiProperty({ example: true })
   success!: boolean;
 }
+
+export class FirstAccessResponseDto {
+  @ApiProperty({ example: true })
+  success!: boolean;
+}

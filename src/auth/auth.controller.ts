@@ -1,4 +1,4 @@
-import { Body, Controller, Get, HttpCode, Post, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Post, Put, UseGuards } from '@nestjs/common';
 import {
   ApiBearerAuth,
   ApiBody,
@@ -14,6 +14,7 @@ import { AuthService } from './auth.service';
 import {
   ChangePasswordResponseDto,
   CompleteOnboardingResponseDto,
+  FirstAccessResponseDto,
   ForgotPasswordResponseDto,
   LoginResponseDto,
   MeResponseDto,
@@ -21,10 +22,12 @@ import {
   ResetPasswordResponseDto,
 } from './dto/auth-response.dto';
 import { ChangePasswordDto } from './dto/change-password.dto';
+import { FirstAccessDto } from './dto/first-access.dto';
 import { ForgotPasswordDto } from './dto/forgot-password.dto';
 import { LoginDto } from './dto/login.dto';
 import { RegisterDto } from './dto/register.dto';
 import { ResetPasswordDto } from './dto/reset-password.dto';
+import { UpdateAvatarDto } from './dto/update-avatar.dto';
 
 @ApiTags('Auth')
 @Controller({ path: 'auth', version: '1' })
@@ -63,6 +66,16 @@ export class AuthController {
     @Body() dto: ChangePasswordDto,
   ): Promise<ChangePasswordResponseDto> {
     return this.authService.changePassword(user.userId, dto);
+  }
+
+  @Post('first-access')
+  @HttpCode(200)
+  @Throttle({ default: { ttl: 60000, limit: 10 } })
+  @ApiOperation({ summary: 'Cadastrar senha no primeiro acesso após compra' })
+  @ApiBody({ type: FirstAccessDto })
+  @ApiResponse({ status: 200, type: FirstAccessResponseDto })
+  async firstAccess(@Body() dto: FirstAccessDto): Promise<FirstAccessResponseDto> {
+    return this.authService.firstAccess(dto);
   }
 
   @Post('forgot-password')
@@ -104,5 +117,19 @@ export class AuthController {
   @ApiResponse({ status: 200, type: MeResponseDto })
   async me(@CurrentUser() user: AuthenticatedRequestUser): Promise<MeResponseDto> {
     return this.authService.me(user.userId);
+  }
+
+  @Put('avatar')
+  @HttpCode(200)
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Atualizar foto de perfil do usuário autenticado' })
+  @ApiBody({ type: UpdateAvatarDto })
+  @ApiResponse({ status: 200, type: MeResponseDto })
+  async updateAvatar(
+    @CurrentUser() user: AuthenticatedRequestUser,
+    @Body() dto: UpdateAvatarDto,
+  ): Promise<MeResponseDto> {
+    return this.authService.updateAvatar(user.userId, dto);
   }
 }

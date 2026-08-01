@@ -68,6 +68,15 @@ export class AuthRepository {
     });
   }
 
+  async updateAvatar(id: string, avatar: string): Promise<AuthUserEntity> {
+    const user = await this.prisma.user.update({
+      where: { id },
+      data: { avatar },
+    });
+
+    return AuthMapper.toEntity(user);
+  }
+
   async completeOnboarding(id: string): Promise<void> {
     await this.prisma.user.update({
       where: { id },
@@ -96,6 +105,23 @@ export class AuthRepository {
       where: {
         resetPasswordToken: tokenHash,
         deletedAt: null,
+      },
+    });
+
+    if (!user) {
+      return null;
+    }
+
+    return AuthMapper.toEntity(user);
+  }
+
+  async findPurchaseAccountPendingFirstAccess(email: string): Promise<AuthUserEntity | null> {
+    const user = await this.prisma.user.findFirst({
+      where: {
+        email,
+        deletedAt: null,
+        mustChangePassword: true,
+        payments: { some: {} },
       },
     });
 

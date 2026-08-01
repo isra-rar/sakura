@@ -6,14 +6,17 @@ import {
 import { ConfigService } from '@nestjs/config';
 import { NestFactory } from '@nestjs/core';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
+import { json, urlencoded } from 'express';
 import helmet from 'helmet';
 import { AppModule } from './app.module';
 import { HttpExceptionFilter } from './common/filters/http-exception.filter';
 
 async function bootstrap(): Promise<void> {
-  const app = await NestFactory.create(AppModule);
+  const app = await NestFactory.create(AppModule, { bodyParser: false });
   const configService = app.get(ConfigService);
 
+  app.use(json({ limit: '3mb' }));
+  app.use(urlencoded({ extended: true, limit: '3mb' }));
   app.use(helmet());
   app.setGlobalPrefix('api');
   app.enableVersioning({
@@ -43,8 +46,18 @@ async function bootstrap(): Promise<void> {
   app.useGlobalFilters(new HttpExceptionFilter());
 
   const corsOrigin = configService.get<string>('CORS_ORIGIN');
+  const corsOrigins = (corsOrigin ?? 'http://localhost:3001')
+    .split(',')
+    .map((origin) => origin.trim());
+  const ngrokOriginPattern = /^https:\/\/[a-z0-9-]+\.(ngrok-free\.app|ngrok\.app|ngrok\.io)$/;
   app.enableCors({
-    origin: corsOrigin ?? 'http://localhost:3001',
+    origin: (origin: string | undefined, callback: (err: Error | null, allow?: boolean) => void) => {
+      if (!origin || corsOrigins.includes(origin) || ngrokOriginPattern.test(origin)) {
+        callback(null, true);
+        return;
+      }
+      callback(new Error(`Origem não permitida por CORS: ${origin}`), false);
+    },
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
     credentials: false,
   });

@@ -5,8 +5,10 @@ import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { AuthModule } from './auth/auth.module';
 import { DatabaseModule } from './database/database.module';
 import { LessonsModule } from './modules/lessons/lessons.module';
+import { NutritionModule } from './modules/nutrition/nutrition.module';
 import { PaymentsModule } from './modules/payments/payments.module';
 import { ProfileModule } from './modules/profile/profile.module';
+import { ProgramModule } from './modules/program/program.module';
 
 @Module({
   imports: [
@@ -19,8 +21,10 @@ import { ProfileModule } from './modules/profile/profile.module';
     DatabaseModule,
     AuthModule,
     LessonsModule,
+    NutritionModule,
     PaymentsModule,
     ProfileModule,
+    ProgramModule,
   ],
   providers: [
     {

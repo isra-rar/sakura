@@ -4,6 +4,7 @@ import {
   ForbiddenException,
   Injectable,
   Logger,
+  NotFoundException,
   UnauthorizedException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
@@ -20,6 +21,7 @@ import {
   AuthUserResponseDto,
   ChangePasswordResponseDto,
   CompleteOnboardingResponseDto,
+  FirstAccessResponseDto,
   ForgotPasswordResponseDto,
   LoginResponseDto,
   MeResponseDto,
@@ -27,10 +29,12 @@ import {
   ResetPasswordResponseDto,
 } from './dto/auth-response.dto';
 import { ChangePasswordDto } from './dto/change-password.dto';
+import { FirstAccessDto } from './dto/first-access.dto';
 import { ForgotPasswordDto } from './dto/forgot-password.dto';
 import { LoginDto } from './dto/login.dto';
 import { RegisterDto } from './dto/register.dto';
 import { ResetPasswordDto } from './dto/reset-password.dto';
+import { UpdateAvatarDto } from './dto/update-avatar.dto';
 import { AuthMapper } from './mapper/auth.mapper';
 import { AuthRepository } from './auth.repository';
 
@@ -145,6 +149,21 @@ export class AuthService {
     return { success: true };
   }
 
+  async updateAvatar(userId: string, dto: UpdateAvatarDto): Promise<MeResponseDto> {
+    const user = await this.authRepository.findById(userId);
+
+    if (!user) {
+      throw new UnauthorizedException('Usuário não autenticado.');
+    }
+
+    const updatedUser = await this.authRepository.updateAvatar(user.id, dto.avatar);
+
+    return {
+      success: true,
+      data: AuthMapper.toAuthUserResponse(updatedUser),
+    };
+  }
+
   async me(userId: string): Promise<MeResponseDto> {
     const user = await this.authRepository.findById(userId);
 
@@ -166,6 +185,22 @@ export class AuthService {
     }
 
     return AuthMapper.toAuthUserResponse(user);
+  }
+
+  async firstAccess(dto: FirstAccessDto): Promise<FirstAccessResponseDto> {
+    const user = await this.authRepository.findPurchaseAccountPendingFirstAccess(dto.email);
+
+    if (!user) {
+      throw new NotFoundException(
+        'Nenhuma compra pendente de primeiro acesso foi encontrada para este e-mail.',
+      );
+    }
+
+    const saltRounds = this.getBcryptSaltRounds();
+    const newPasswordHash = await bcrypt.hash(dto.newPassword, saltRounds);
+    await this.authRepository.updatePassword(user.id, newPasswordHash);
+
+    return { success: true };
   }
 
   async forgotPassword(dto: ForgotPasswordDto): Promise<ForgotPasswordResponseDto> {

@@ -142,6 +142,7 @@ export class CaktoWebhookService {
       return existingUser.id;
     }
 
+    // Placeholder interno; nunca enviado ao usuário. Primeiro acesso ocorre via POST /auth/first-access.
     const generatedPassword = randomBytes(GENERATED_PASSWORD_LENGTH)
       .toString('base64')
       .replace(/[^a-zA-Z0-9]/g, '')

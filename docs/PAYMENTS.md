@@ -637,6 +637,20 @@ Criar uma constraint UNIQUE.
 
 ---
 
+# 21.1 Primeiro acesso do comprador
+
+Quando o webhook `purchase_approved` cria um novo usuário a partir do e-mail do checkout, nenhuma senha é gerada para envio por e-mail.
+
+O usuário criado permanece com `mustChangePassword = true` até definir sua própria senha através de:
+
+```http
+POST /auth/first-access
+```
+
+Esse endpoint é documentado em `docs/API.md` e implementado no módulo `auth`, não no módulo `payments`.
+
+---
+
 # 22. Payment
 
 O banco deve possuir uma entidade própria para pagamentos.

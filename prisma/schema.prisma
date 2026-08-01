@@ -29,6 +29,7 @@ model User {
   profile       UserProfile?
   weightRecords WeightRecord[]
   nutritionPlan NutritionPlan?
+  workoutDays   WorkoutDayProgress[]
 
   @@index([status])
   @@index([deletedAt])
@@ -187,6 +188,70 @@ model UserAccess {
 
   @@unique([userId, productId])
   @@index([userId])
+}
+
+model Workout {
+  id          String            @id @default(uuid()) @db.Uuid
+  weekNumber  Int               @unique
+  title       String
+  subtitle    String?
+  duration    Int
+  isPublished Boolean           @default(true)
+  createdAt   DateTime          @default(now())
+  updatedAt   DateTime          @updatedAt
+  exercises   WorkoutExercise[]
+
+  @@index([weekNumber])
+}
+
+model WorkoutExercise {
+  id              String  @id @default(uuid()) @db.Uuid
+  workoutId       String  @db.Uuid
+  title           String
+  durationSeconds Int
+  icon            String?
+  videoUrl        String?
+  order           Int
+  workout         Workout @relation(fields: [workoutId], references: [id])
+
+  @@index([workoutId])
+  @@index([order])
+}
+
+model WorkoutDayProgress {
+  id          String   @id @default(uuid()) @db.Uuid
+  userId      String   @db.Uuid
+  day         Int
+  completedAt DateTime @default(now())
+  user        User     @relation(fields: [userId], references: [id])
+
+  @@unique([userId, day])
+  @@index([userId])
+}
+
+model Dish {
+  id           String   @id @default(uuid()) @db.Uuid
+  mealType     MealType
+  title        String
+  description  String
+  portions     String
+  calories     Int
+  icon         String
+  tags         String[]
+  restrictions String[]
+  isPublished  Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@index([mealType])
+  @@index([isPublished])
+}
+
+enum MealType {
+  BREAKFAST
+  LUNCH
+  SNACK
+  DINNER
 }
 
 enum PaymentStatus {

@@ -183,6 +183,37 @@ Liberação diária.
 
 ---
 
+# Módulos Padrão (Seed)
+
+O sistema sempre deve possuir, no mínimo, estes 3 módulos publicados (`prisma/seed.ts`):
+
+- **Fundamentos Sakura** (`GENERAL`) — boas-vindas e aquecimento inicial.
+- **Treinos Sakura** (`WORKOUT`) — aulas por região do corpo (Core, Glúteos, Pernas/Coxas, Braços, Costas, Corpo todo).
+- **Recuperação e Mobilidade** (`RECOVERY`) — aulas por região de dor (Joelhos, Pescoço/Cervical, Lombar, Quadril, Ombros).
+
+Regras:
+
+- os campos `focusArea` das aulas de `WORKOUT`/`RECOVERY` devem corresponder exatamente às regiões do mapa corporal do frontend (`data-region` e `data-pain` em `sakura-html/index.html`);
+- o frontend só exibe cards nas prateleiras de treino e recuperação quando existir ao menos um módulo publicado dos tipos `WORKOUT` e `RECOVERY`, respectivamente;
+- caso esses módulos sejam removidos ou despublicados, as prateleiras "Escolhidos para você" e "Cuidado recomendado" ficam vazias.
+
+---
+
+# Programa 21 Dias
+
+O sistema sempre deve possuir, no mínimo, 3 treinos publicados (`prisma/seed.ts`), um por semana (`weekNumber` 1, 2 e 3).
+
+Regras:
+
+- cada semana possui **um único treino fixo**, composto por uma lista ordenada de exercícios (`WorkoutExercise`);
+- esse mesmo treino se repete em todos os dias daquela semana (dias 1–7 → treino da semana 1, dias 8–14 → semana 2, dias 15–21 → semana 3);
+- o "dia atual" do usuário avança **apenas quando o treino do dia é concluído** (`POST /program/complete`), nunca pela data do calendário; se o usuário não treinar, o dia não avança nem retrocede sozinho;
+- não é possível pular dias: a conclusão sempre se aplica ao próximo dia esperado (`completedDays + 1`), calculado no servidor;
+- ao concluir o dia 21, o programa é considerado finalizado e novas tentativas de conclusão retornam erro;
+- não há cálculo de calorias no MVP.
+
+---
+
 # Ordem das Aulas
 
 As aulas deverão ser exibidas pela propriedade:
@@ -384,6 +415,22 @@ Usuário não poderá excluir:
 Não implementado.
 
 Versão 1.1.
+
+---
+
+# Primeiro Acesso (Compra)
+
+Quando uma compra é aprovada, o sistema cria automaticamente uma conta usando o e-mail informado no checkout.
+
+Nenhuma senha é enviada por e-mail.
+
+O usuário deve cadastrar sua própria senha através de `POST /auth/first-access`, informando o e-mail da compra e a nova senha.
+
+Regras:
+
+- válido apenas para contas originadas de compra;
+- válido apenas enquanto a senha ainda não tiver sido definida pelo usuário;
+- após definir a senha, o login passa a ocorrer normalmente com e-mail e senha.
 
 ---
 

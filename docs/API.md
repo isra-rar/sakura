@@ -170,6 +170,38 @@ Response
 
 ---
 
+## POST /auth/first-access
+
+Cadastra a senha no primeiro acesso de um usuário criado a partir de uma compra (webhook Cakto).
+
+Nenhuma senha é enviada por e-mail após a compra. O usuário define a própria senha usando o e-mail utilizado no checkout.
+
+Request
+
+```json
+{
+  "email": "maria@email.com",
+  "newPassword": "novaSenhaForte123"
+}
+```
+
+Response
+
+```json
+{
+  "success": true
+}
+```
+
+Regras:
+
+- somente válido para contas criadas a partir de uma compra (possuem ao menos um `Payment`);
+- somente válido enquanto `mustChangePassword = true`;
+- após o sucesso, `mustChangePassword` passa a `false` e o fluxo não pode ser reutilizado;
+- rate limit igual ao login (10 req/min).
+
+---
+
 ## GET /auth/me
 
 Retorna usuário autenticado.
